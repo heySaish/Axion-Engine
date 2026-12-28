@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "Terrain.h"
+#include "Vehicle.h"
 #include "axion/core/Log.h"
 #include "axion/math/Math.h"
 
@@ -14,6 +15,9 @@ constexpr float kMinElevation = 0.12f;
 constexpr float kMaxElevation = 1.35f;
 constexpr float kTerrainSizeMeters = 120.0f;
 constexpr int kTerrainSegments = 48;
+// Deterministic vehicle anchor on the terrain's flat pad (origin area).
+constexpr float kVehicleAnchorX = 0.0f;
+constexpr float kVehicleAnchorZ = 0.0f;
 
 }  // namespace
 
@@ -28,9 +32,37 @@ bool TerrainScene::OnCreate(platform::HostContext& ctx) {
     AXION_LOG_ERROR("TerrainScene", "renderer rejected terrain mesh");
     return false;
   }
+
+  const VehicleDimensions dims;
+  vehiclePlacement_ = ComputeVehiclePlacement(kVehicleAnchorX, kVehicleAnchorZ, dims);
+
+  renderer::MeshData body = BuildVehicleBodyMesh(dims);
+  renderer::MeshData cabin = BuildVehicleCabinMesh(dims);
+  renderer::MeshData wheel = BuildVehicleWheelMesh(dims);
+  if (!body.IsValid() || !cabin.IsValid() || !wheel.IsValid()) {
+    AXION_LOG_ERROR("TerrainScene", "generated vehicle mesh is invalid");
+    if (terrainHandle_.IsValid()) {
+      (void)ctx.renderer.DestroyMesh(terrainHandle_);
+      terrainHandle_ = renderer::kInvalidMeshHandle;
+    }
+    return false;
+  }
+
+  vehicleBodyHandle_ = ctx.renderer.CreateMesh(std::move(body));
+  vehicleCabinHandle_ = ctx.renderer.CreateMesh(std::move(cabin));
+  vehicleWheelHandle_ = ctx.renderer.CreateMesh(std::move(wheel));
+  if (!vehicleBodyHandle_.IsValid() || !vehicleCabinHandle_.IsValid() ||
+      !vehicleWheelHandle_.IsValid()) {
+    AXION_LOG_ERROR("TerrainScene", "renderer rejected vehicle mesh");
+    OnDestroy(ctx);
+    return false;
+  }
+
   UpdateCamera(ctx);
-  AXION_LOG_INFO("TerrainScene", "terrain created handle=%u size=%gm segments=%d",
-                 terrainHandle_.index, kTerrainSizeMeters, kTerrainSegments);
+  AXION_LOG_INFO("TerrainScene",
+                 "terrain created handle=%u size=%gm segments=%d; vehicle at (%.2f, %.2f)",
+                 terrainHandle_.index, kTerrainSizeMeters, kTerrainSegments,
+                 kVehicleAnchorX, kVehicleAnchorZ);
   return true;
 }
 
@@ -58,12 +90,39 @@ void TerrainScene::OnRender(platform::HostContext& ctx) {
   if (terrainHandle_.IsValid()) {
     (void)ctx.renderer.Submit(terrainHandle_, math::Identity());
   }
+  if (vehicleBodyHandle_.IsValid()) {
+    (void)ctx.renderer.Submit(vehicleBodyHandle_,
+                              math::Translate(math::Identity(), vehiclePlacement_.bodyPosition));
+  }
+  if (vehicleCabinHandle_.IsValid()) {
+    (void)ctx.renderer.Submit(vehicleCabinHandle_,
+                              math::Translate(math::Identity(), vehiclePlacement_.cabinPosition));
+  }
+  if (vehicleWheelHandle_.IsValid()) {
+    for (int i = 0; i < kVehicleWheelCount; ++i) {
+      (void)ctx.renderer.Submit(
+          vehicleWheelHandle_,
+          math::Translate(math::Identity(), vehiclePlacement_.wheelPositions[i]));
+    }
+  }
 }
 
 void TerrainScene::OnDestroy(platform::HostContext& ctx) {
   if (terrainHandle_.IsValid()) {
     (void)ctx.renderer.DestroyMesh(terrainHandle_);
     terrainHandle_ = renderer::kInvalidMeshHandle;
+  }
+  if (vehicleBodyHandle_.IsValid()) {
+    (void)ctx.renderer.DestroyMesh(vehicleBodyHandle_);
+    vehicleBodyHandle_ = renderer::kInvalidMeshHandle;
+  }
+  if (vehicleCabinHandle_.IsValid()) {
+    (void)ctx.renderer.DestroyMesh(vehicleCabinHandle_);
+    vehicleCabinHandle_ = renderer::kInvalidMeshHandle;
+  }
+  if (vehicleWheelHandle_.IsValid()) {
+    (void)ctx.renderer.DestroyMesh(vehicleWheelHandle_);
+    vehicleWheelHandle_ = renderer::kInvalidMeshHandle;
   }
 }
 

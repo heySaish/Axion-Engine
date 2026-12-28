@@ -8,6 +8,7 @@ add_executable(axion_tests
   RendererConfigTests.cpp
   CameraTests.cpp
   TerrainTests.cpp
+  VehicleTests.cpp
 )
 target_compile_features(axion_tests PRIVATE cxx_std_20)
 target_link_libraries(axion_tests PRIVATE

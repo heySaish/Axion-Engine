@@ -4,6 +4,7 @@
 add_library(axion_prototype_logic STATIC
   Terrain.cpp
   TerrainScene.cpp
+  Vehicle.cpp
 )
 add_library(axion::prototype_logic ALIAS axion_prototype_logic)
 target_include_directories(axion_prototype_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
