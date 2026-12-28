@@ -97,7 +97,16 @@ bool ShaderProgram::Compile(const std::string& vertexSource,
   return CheckGlError("ShaderProgram::Compile");
 }
 
+GLint ShaderProgram::FindUniformLocation(const char* name) const {
+  const auto it = uniformLocations_.find(name);
+  if (it != uniformLocations_.end()) return it->second;
+  const GLint location = glGetUniformLocation(program_, name);
+  uniformLocations_.emplace(name, location);
+  return location;
+}
+
 void ShaderProgram::Release() {
+  uniformLocations_.clear();
   if (program_ != 0) {
     if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
       glDeleteProgram(program_);
@@ -116,7 +125,7 @@ void ShaderProgram::Use() const {
 }
 
 bool ShaderProgram::SetMat4(const char* name, const math::Mat4& value) const {
-  const GLint location = glGetUniformLocation(program_, name);
+  const GLint location = FindUniformLocation(name);
   if (location < 0) {
     AXION_LOG_ERROR("Shader", "uniform '%s' not found", name);
     return false;
@@ -126,7 +135,7 @@ bool ShaderProgram::SetMat4(const char* name, const math::Mat4& value) const {
 }
 
 bool ShaderProgram::SetVec3(const char* name, const math::Vec3& value) const {
-  const GLint location = glGetUniformLocation(program_, name);
+  const GLint location = FindUniformLocation(name);
   if (location < 0) {
     AXION_LOG_ERROR("Shader", "uniform '%s' not found", name);
     return false;

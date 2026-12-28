@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include "axion/assets/AssetManager.h"
 #include "axion/core/Log.h"
@@ -66,16 +67,42 @@ input::Key MapAndroidKey(std::int32_t androidKeyCode) {
 }
 
 struct LoopState {
-  renderer::OpenGlRenderer renderer;
+  // fileSystem is declared before assets: AssetManager borrows it.
+  explicit LoopState(AAssetManager* assetManager)
+      : fileSystem(assetManager), assets(fileSystem) {}
+
+  renderer::Renderer renderer;
   input::InputState input;
   core::FrameTimer timer;
-  AndroidAppConfig config;
+  GameHostConfig config;
+  HostHooks hooks;
+  AndroidAssetFileSystem fileSystem;
+  assets::AssetManager assets;
+  renderer::Camera camera;
   bool animating = false;     // window exists and activity is resumed-visible
   bool resumed = false;
   bool windowReady = false;
   bool initFailed = false;
+  bool createFailed = false;  // game OnCreate returned false: drain, never draw
   int exitCode = 0;
 };
+
+HostContext MakeHostContext(LoopState& state) {
+  return HostContext{state.input, state.renderer, state.assets, state.camera};
+}
+
+// One presented frame: BeginFrame -> game onRender (explicit submits) ->
+// EndFrame -> Swap. Shared by the main loop and WINDOW_REDRAW_NEEDED.
+bool DrawCurrentFrame(LoopState& state) {
+  if (state.createFailed || !state.renderer.IsInitialized()) return false;
+  if (!state.renderer.BeginFrame(state.camera)) return false;
+  if (state.hooks.onRender) {
+    HostContext ctx = MakeHostContext(state);
+    state.hooks.onRender(ctx);
+  }
+  if (!state.renderer.EndFrame()) return false;
+  return state.renderer.SwapBuffers();
+}
 
 int WindowWidth(android_app* app) {
   return app->window ? static_cast<int>(ANativeWindow_getWidth(app->window)) : 0;
@@ -102,6 +129,8 @@ void HandleInitWindow(android_app* app, LoopState& state) {
 
 void HandleTermWindow(LoopState& state) {
   AXION_LOG_INFO(kTag, "TERM_WINDOW: releasing GPU resources");
+  // Renderer::Shutdown releases GPU buffers only; CPU mesh data is
+  // retained in the registry and re-uploaded on the next INIT_WINDOW.
   state.renderer.Shutdown();
   state.animating = false;
   state.windowReady = false;
@@ -128,10 +157,7 @@ void HandleAppCmd(android_app* app, int32_t cmd) {
     }
     case APP_CMD_WINDOW_REDRAW_NEEDED:
       AXION_LOG_INFO(kTag, "WINDOW_REDRAW_NEEDED");
-      if (state->renderer.IsInitialized() &&
-          state->renderer.DrawFrame(0.0f)) {
-        (void)state->renderer.SwapBuffers();
-      }
+      (void)DrawCurrentFrame(*state);
       break;
     case APP_CMD_CONTENT_RECT_CHANGED:
       AXION_LOG_INFO(kTag, "CONTENT_RECT_CHANGED rect=(%d,%d)-(%d,%d)",
@@ -249,35 +275,46 @@ void ProcessInputBuffer(android_app* app, LoopState& state) {
   android_app_clear_key_events(buffer);
 }
 
-void ProbeAsset(android_app* app, const AndroidAppConfig& config) {
-  if (config.assetProbePath.empty()) return;
-  AndroidAssetFileSystem fileSystem(app->activity->assetManager);
-  assets::AssetManager assets(fileSystem);
+void ProbeAsset(LoopState& state) {
+  const std::string& path = state.config.assetProbePath;
+  if (path.empty()) return;
   std::string error;
-  if (const std::string* text =
-          assets.LoadTextCached(config.assetProbePath, error)) {
-    AXION_LOG_INFO(kTag, "asset '%s' (%zu bytes): %s", config.assetProbePath.c_str(),
-                   text->size(), text->c_str());
+  if (const std::string* text = state.assets.LoadTextCached(path, error)) {
+    AXION_LOG_INFO(kTag, "asset '%s' (%zu bytes): %s", path.c_str(), text->size(),
+                   text->c_str());
   } else {
-    AXION_LOG_WARN(kTag, "asset probe failed for '%s': %s",
-                   config.assetProbePath.c_str(), error.c_str());
+    AXION_LOG_WARN(kTag, "asset probe failed for '%s': %s", path.c_str(),
+                   error.c_str());
   }
 }
 
 }  // namespace
 
-int RunAndroidPrototype(android_app* app, const AndroidAppConfig& config) {
+int RunGameHost(android_app* app, const GameHostConfig& config, HostHooks hooks) {
+  if (app == nullptr) {
+    AXION_LOG_ERROR(kTag, "RunGameHost called with a null android_app");
+    return 1;
+  }
   InstallLogcatSink();
   AXION_LOG_INFO(kTag, "android_main entered");
 
-  LoopState state;
+  LoopState state(app->activity != nullptr ? app->activity->assetManager : nullptr);
   state.config = config;
+  state.hooks = std::move(hooks);
   if (!state.renderer.Configure(config.renderer)) {
-    AXION_LOG_ERROR(kTag, "invalid prototype renderer config; exiting with 1");
+    AXION_LOG_ERROR(kTag, "invalid renderer config; exiting with 1");
     return 1;
   }
 
-  ProbeAsset(app, config);
+  ProbeAsset(state);
+
+  HostContext hostContext = MakeHostContext(state);
+  if (state.hooks.onCreate && !state.hooks.onCreate(hostContext)) {
+    AXION_LOG_ERROR(kTag,
+                    "game OnCreate failed; draining lifecycle without drawing");
+    state.createFailed = true;
+    state.exitCode = 1;
+  }
 
   app->userData = &state;
   app->onAppCmd = &HandleAppCmd;
@@ -300,27 +337,20 @@ int RunAndroidPrototype(android_app* app, const AndroidAppConfig& config) {
     state.input.BeginFrame();
     ProcessInputBuffer(app, state);
 
-    // Prototype interaction proof: horizontal touch drag spins the triangle.
-    // pointerId 0 is the primary touch in this milestone; multi-touch drag
-    // accumulation is a game-level concern, not a platform one.
-    if (const auto point = state.input.GetTouchPoint(0)) {
-      if (std::abs(point->delta.x) > 0.0f) {
-        state.renderer.AddRotation(point->delta.x * 0.005f);
-      }
+    // Update runs every iteration (the looper blocks while paused, so this
+    // does not busy-wait); drawing is gated on the window being live.
+    const core::FrameTime frame = state.timer.Tick();
+    if (!state.createFailed && state.hooks.onUpdate) {
+      state.hooks.onUpdate(hostContext, frame);
     }
-    if (state.input.WasKeyPressed(input::Key::Back) ||
-        state.input.WasKeyPressed(input::Key::Escape)) {
-      AXION_LOG_INFO(kTag, "BACK/ESCAPE pressed (logged only; Android owns exit)");
-    }
-
-    if (state.animating && state.renderer.IsInitialized()) {
-      const core::FrameTime frame = state.timer.Tick();
-      if (state.renderer.DrawFrame(frame.deltaSeconds)) {
-        (void)state.renderer.SwapBuffers();
-      }
+    if (state.animating) {
+      (void)DrawCurrentFrame(state);
     }
   }
 
+  if (state.hooks.onDestroy) {
+    state.hooks.onDestroy(hostContext);
+  }
   AXION_LOG_INFO(kTag, "destroy requested; shutting down renderer");
   state.renderer.Shutdown();
   app->userData = nullptr;

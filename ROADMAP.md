@@ -19,6 +19,23 @@ scope creep before the previous gate is verified on a real build.
       resume, rotation/resize, and logcat init lines; record device/Android
       version in the PR/release notes. *Not done by CI — manual step.*
 
+## Driving slice — S1 terrain prerequisites (current)
+
+Game-driven sequence (supersedes generic-SDK-first ordering; see chat
+assessment approved by maintainer):
+
+- [x] Camera value type (host-tested matrices), `MeshData` CPU source
+      data with validation, renderer facade (`BeginFrame/Submit/EndFrame`)
+      over an internal OpenGL backend, context-loss re-upload from
+      retained CPU mesh data, touch enumeration in `axion::input`.
+- [x] Procedural terrain (single deterministic height function shared by
+      mesh generation and sampling) + orbit camera test scene.
+- [x] Local gates G0–G4: host tests, NDK build, JNI symbol, 16 KB
+      alignment, packaged-APK verification.
+- [ ] **Gate G5:** device run of the terrain scene (orbit drag,
+      background/resume across surface recreation, resize, clean logcat).
+      *Pending maintainer device test — do not start vehicle (S2) yet.*
+
 ## M2 — Renderer foundations
 
 Shader/mesh/texture resource types with explicit lifetimes independent of a

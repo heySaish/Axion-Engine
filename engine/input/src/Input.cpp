@@ -1,5 +1,7 @@
 #include "axion/input/Input.h"
 
+#include <algorithm>
+
 namespace axion::input {
 
 void InputState::BeginFrame() {
@@ -71,6 +73,20 @@ bool InputState::WasTouchPressed(std::int32_t pointerId) const {
 
 bool InputState::WasTouchReleased(std::int32_t pointerId) const {
   return touchesReleasedThisFrame_.count(pointerId) != 0;
+}
+
+std::vector<TouchPoint> InputState::ActiveTouches() const {
+  std::vector<TouchPoint> active;
+  active.reserve(touches_.size());
+  for (const auto& [id, point] : touches_) {
+    (void)id;
+    active.push_back(point);
+  }
+  std::sort(active.begin(), active.end(),
+            [](const TouchPoint& a, const TouchPoint& b) {
+              return a.pointerId < b.pointerId;
+            });
+  return active;
 }
 
 std::optional<TouchPoint> InputState::GetTouchPoint(std::int32_t pointerId) const {

@@ -5,6 +5,7 @@
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "axion/math/Math.h"
 
@@ -74,6 +75,11 @@ class InputState {
   bool WasTouchPressed(std::int32_t pointerId) const;
   bool WasTouchReleased(std::int32_t pointerId) const;
   std::optional<TouchPoint> GetTouchPoint(std::int32_t pointerId) const;
+  // Snapshot of all active touches, sorted by pointerId ascending
+  // (deterministic order for game code polling screen zones). Inactive,
+  // released, and cancelled pointers are absent. Allocates once per call
+  // (bounded by the active pointer count); call once per frame.
+  std::vector<TouchPoint> ActiveTouches() const;
   std::size_t ActiveTouchCount() const { return touches_.size(); }
 
   bool IsKeyDown(Key key) const;

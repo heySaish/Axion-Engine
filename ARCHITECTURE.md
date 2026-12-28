@@ -23,9 +23,11 @@ engine/
   input/      Platform-independent touch/key/gamepad state (no Android types)
   assets/     IFileSystem interface, std::filesystem impl, cached byte/text loads
   scene/      Owning Scene, Entity ids, parent/child transform hierarchy
-  renderer/   Config/stats (portable) + OpenGL ES 3.0 / EGL backend (Android only)
-  platform/   Android/GameActivity glue: lifecycle, surface, input translation,
-              AAssetManager-backed file system, logcat sink (Android only)
+  renderer/   Public facade Renderer + Camera + MeshData (portable); the
+              OpenGL ES 3.0 / EGL backend (opengl::OpenGlRenderer) is internal
+  platform/   Android/GameActivity host: lifecycle, surface, input translation,
+              AAssetManager-backed file system, logcat sink, game callbacks
+              (HostContext/HostHooks) (Android only)
 tests/        Dependency-free test harness + tests for all portable modules
 ```
 
@@ -38,8 +40,8 @@ tests/        Dependency-free test harness + tests for all portable modules
 | input     | core, math                        | Android headers           |
 | assets    | core                              | Android headers           |
 | scene     | core, math                        | renderer, platform        |
-| renderer  | core, math; EGL/GLES on Android   | GameActivity, scene       |
-| platform  | core, input, assets, renderer     | gameplay                  |
+| renderer  | core, math; EGL/GLES on Android (internal backend only) | GameActivity, scene |
+| platform  | core, input, assets, renderer     | gameplay, scene (S1)      |
 | prototype | platform, renderer                | engine internals          |
 
 `core` never links Android libs: on Android the platform module installs a
@@ -76,19 +78,30 @@ logcat sink into core's portable sink interface.
   on `Reset()` (memory is reused; previously handed pointers are invalidated
   by contract, not by the allocator).
 
-## Rendering (M1)
+## Rendering
 
-`OpenGlRenderer` is a deliberately small proving pipeline, not a renderer
-framework: persistent ES3 context, one compiled shader program
-(`#version 300 es`), one interleaved position+color triangle mesh, a
-perspective → translate → rotate-Z model-view-projection from `axion::math`,
-clear color from `RendererConfig`, and a clamped frame-delta accumulator.
-Frame loop performs no heap allocation: logging format buffers are stack
-arrays; per-frame work reuses the uploaded mesh and cached uniforms locations
-are looked up per draw for this single draw call (acceptable for one triangle;
-uniform-location caching is a named TODO before many draws). Errors are
-logged with the GL/EGL error code; drawing after a failed init logs once and
-returns `false` instead of silently continuing.
+Game code uses the stable facade in `axion/renderer/Renderer.h` —
+`BeginFrame(camera) → Submit(meshHandle, worldMatrix)* → EndFrame() →
+SwapBuffers()` — plus portable `Camera` and `MeshData` value types. No
+OpenGL/EGL types appear in the facade header; `opengl::OpenGlRenderer` is
+the internal Android backend (persistent ES3 context, one built-in lit
+vertex-color material with cached uniform locations, depth testing).
+
+**Resource lifetime / context loss:** `CreateMesh` moves CPU `MeshData`
+into the facade registry (generational `MeshHandle`s; stale handles are
+rejected loudly). GPU buffers are uploaded while a context is initialized
+and released by `Shutdown()` on surface termination; CPU data is retained
+and re-uploaded by the next `Initialize`, so games survive Android surface
+recreation without recreating meshes. `DestroyMesh` releases CPU+GPU data
+and invalidates outstanding handle copies via generation bump.
+
+The S1 test scene (`apps/android-prototype`) submits one procedural
+terrain mesh explicitly from its render hook — there is no host auto-draw
+and no `Scene` integration yet. Frame loop performs no heap allocation in
+engine code (logging buffers are stack arrays; the mesh registry only
+mutates on create/destroy/init). Errors are logged with the GL/EGL error
+code; drawing after a failed init logs once and returns `false` instead of
+silently continuing.
 
 ## Error handling policy
 
@@ -122,8 +135,9 @@ platform" and return `false` rather than faking a context.
 ## Limitations (honest)
 
 - Android-only rendering; no desktop window/GL backend yet.
-- One hardcoded rotating triangle; no cameras/resources/scene rendering,
-  no textures, no asset decoding beyond bytes/text.
+- S1 terrain-only test scene (procedural heightfield + orbit camera);
+  no vehicle, no textures, no scene rendering (explicit mesh submit
+  only), no asset decoding beyond bytes/text.
 - Touch drag rotates the prototype; keyboard mapping is partial (BACK/ESC
   and a few keys), gamepad state exists in `axion::input` but no Android
   gamepad translation is wired yet.

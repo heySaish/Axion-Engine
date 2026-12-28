@@ -7,19 +7,15 @@
 #include <span>
 
 #include "axion/math/Math.h"
+#include "axion/renderer/MeshData.h"
 
 namespace axion::renderer::opengl {
 
-struct Vertex {
-  math::Vec3 position;
-  math::Vec3 color;
-};
-
-// RAII owner of one VAO + VBO + EBO triple, interleaved pos/color layout
-// matching Shader attribute locations 0 (position) and 1 (color) declared in
-// the prototype shader. Upload() copies caller data into GPU buffers and
-// releases any previous buffers. Release()/destructor require a current
-// context. Draw() issues a single glDrawElements call.
+// RAII owner of one VAO + VBO + EBO triple, interleaved layout matching
+// axion::renderer::Vertex: location 0 = position, 1 = normal, 2 = color.
+// Upload() copies caller data into GPU buffers and releases any previous
+// buffers. Release()/destructor require a current context (they warn
+// without one). Draw() issues a single glDrawElements call.
 class Mesh {
  public:
   Mesh();

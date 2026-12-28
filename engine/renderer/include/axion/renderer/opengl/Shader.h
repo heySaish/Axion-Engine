@@ -4,6 +4,7 @@
 
 #include <GLES3/gl3.h>
 #include <string>
+#include <unordered_map>
 
 #include "axion/math/Math.h"
 
@@ -11,10 +12,9 @@ namespace axion::renderer::opengl {
 
 // RAII owner of one linked GLSL ES 3.00 program. Compile() deletes any
 // previous program first. Release() (and the destructor) call glDeleteProgram,
-// which requires a current GL context. Uniform setters log once per missing
-// location name is too noisy for M1's single program, so a missing uniform
-// is logged at error level every call — callers should only set uniforms
-// that exist in the shader source.
+// which requires a current GL context. Uniform locations are cached after
+// first lookup (including misses, which log an error on every set call) —
+// callers should only set uniforms that exist in the shader source.
 class ShaderProgram {
  public:
   ShaderProgram();
@@ -34,7 +34,10 @@ class ShaderProgram {
   bool SetVec3(const char* name, const math::Vec3& value) const;
 
  private:
+  GLint FindUniformLocation(const char* name) const;
+
   GLuint program_ = 0;
+  mutable std::unordered_map<std::string, GLint> uniformLocations_;
 };
 
 }  // namespace axion::renderer::opengl

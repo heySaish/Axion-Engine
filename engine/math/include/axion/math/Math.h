@@ -36,6 +36,11 @@ inline Mat4 Orthographic(float left, float right, float bottom, float top,
   return glm::ortho(left, right, bottom, top, nearPlane, farPlane);
 }
 
+// Right-handed view matrix looking from `eye` toward `center`.
+inline Mat4 LookAt(const Vec3& eye, const Vec3& center, const Vec3& up) {
+  return glm::lookAt(eye, center, up);
+}
+
 inline Mat4 Translate(const Mat4& base, const Vec3& offset) {
   return glm::translate(base, offset);
 }

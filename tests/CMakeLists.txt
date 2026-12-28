@@ -6,6 +6,8 @@ add_executable(axion_tests
   AssetsTests.cpp
   SceneTests.cpp
   RendererConfigTests.cpp
+  CameraTests.cpp
+  TerrainTests.cpp
 )
 target_compile_features(axion_tests PRIVATE cxx_std_20)
 target_link_libraries(axion_tests PRIVATE
@@ -15,6 +17,8 @@ target_link_libraries(axion_tests PRIVATE
   axion::assets
   axion::scene
   axion::renderer
+  axion::platform
+  axion_prototype_logic
 )
 
 add_test(NAME axion_host_tests COMMAND axion_tests)

@@ -52,6 +52,9 @@ bool Mesh::Upload(std::span<const Vertex> vertices,
                         reinterpret_cast<const void*>(offsetof(Vertex, position)));
   glEnableVertexAttribArray(1);
   glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride,
+                        reinterpret_cast<const void*>(offsetof(Vertex, normal)));
+  glEnableVertexAttribArray(2);
+  glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride,
                         reinterpret_cast<const void*>(offsetof(Vertex, color)));
   glBindVertexArray(0);
 

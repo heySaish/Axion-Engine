@@ -52,14 +52,16 @@ foreach(axion_target IN ITEMS
   endif()
 endforeach()
 
-if(AXION_BUILD_ANDROID_APP)
-  if(NOT ANDROID)
-    message(FATAL_ERROR
-      "AXION_BUILD_ANDROID_APP requires the Android NDK toolchain "
-      "(ANDROID_ABI/ANDROID_PLATFORM). Build the native library first with "
-      "scripts/build_android_native.sh (CMake + NDK), then package with "
-      "Gradle - see docs/BUILDING.md.")
-  endif()
+if(AXION_BUILD_ANDROID_APP AND NOT ANDROID)
+  message(FATAL_ERROR
+    "AXION_BUILD_ANDROID_APP requires the Android NDK toolchain "
+    "(ANDROID_ABI/ANDROID_PLATFORM). Build the native library first with "
+    "scripts/build_android_native.sh (CMake + NDK), then package with "
+    "Gradle - see docs/BUILDING.md.")
+endif()
+# Prototype game logic is host-buildable (tests link it); the shared app
+# target inside only activates for Android app builds.
+if(AXION_BUILD_ANDROID_APP OR AXION_BUILD_TESTS)
   add_subdirectory(apps/android-prototype/cpp)
 endif()
 

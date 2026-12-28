@@ -74,6 +74,66 @@ TEST_CASE(ClearAllDropsTouchesAndKeys) {
   EXPECT_FALSE(input.IsKeyDown(Key::Space));
 }
 
+TEST_CASE(TouchEnumerationIsSortedAndComplete) {
+  InputState input;
+  input.BeginFrame();
+  // Insert out of order; enumeration must be deterministic (sorted by id).
+  input.OnTouchEvent(TouchEvent{9, TouchPhase::Down, {90, 9}, 0.0});
+  input.OnTouchEvent(TouchEvent{2, TouchPhase::Down, {20, 2}, 0.0});
+  input.OnTouchEvent(TouchEvent{5, TouchPhase::Down, {50, 5}, 0.0});
+  std::vector<TouchPoint> active = input.ActiveTouches();
+  EXPECT_EQ(active.size(), 3u);
+  if (active.size() == 3) {
+    EXPECT_EQ(active[0].pointerId, 2);
+    EXPECT_EQ(active[1].pointerId, 5);
+    EXPECT_EQ(active[2].pointerId, 9);
+  }
+
+  input.BeginFrame();
+  input.OnTouchEvent(TouchEvent{5, TouchPhase::Move, {55, 7}, 0.016});
+  active = input.ActiveTouches();
+  EXPECT_EQ(active.size(), 3u);
+  if (active.size() == 3) {
+    // Only pointer 5 moved; its delta is this frame's motion, others still.
+    EXPECT_EQ(active[1].pointerId, 5);
+    EXPECT_NEAR(active[1].position.x, 55.0, 1e-6);
+    EXPECT_NEAR(active[1].delta.x, 5.0, 1e-6);
+    EXPECT_NEAR(active[0].delta.x, 0.0, 1e-6);
+    EXPECT_NEAR(active[2].delta.x, 0.0, 1e-6);
+  }
+
+  input.BeginFrame();  // held still: enumeration delta must be zero
+  active = input.ActiveTouches();
+  if (!active.empty()) EXPECT_NEAR(active[1].delta.x, 0.0, 1e-6);
+}
+
+TEST_CASE(TouchEnumerationReflectsUpCancelAndSimultaneousPointers) {
+  InputState input;
+  input.BeginFrame();
+  input.OnTouchEvent(TouchEvent{1, TouchPhase::Down, {0, 0}, 0.0});
+  input.OnTouchEvent(TouchEvent{2, TouchPhase::Down, {10, 10}, 0.0});
+  input.OnTouchEvent(TouchEvent{3, TouchPhase::Down, {20, 20}, 0.0});
+  EXPECT_EQ(input.ActiveTouches().size(), 3u);  // simultaneous multi-touch
+
+  input.BeginFrame();
+  input.OnTouchEvent(TouchEvent{2, TouchPhase::Up, {10, 10}, 0.016});
+  std::vector<TouchPoint> active = input.ActiveTouches();
+  EXPECT_EQ(active.size(), 2u);
+  if (active.size() == 2) {
+    EXPECT_EQ(active[0].pointerId, 1);
+    EXPECT_EQ(active[1].pointerId, 3);
+  }
+
+  input.BeginFrame();
+  input.OnTouchEvent(TouchEvent{3, TouchPhase::Cancel, {20, 20}, 0.032});
+  active = input.ActiveTouches();
+  EXPECT_EQ(active.size(), 1u);
+  if (!active.empty()) EXPECT_EQ(active[0].pointerId, 1);
+
+  input.ClearAll();
+  EXPECT_TRUE(input.ActiveTouches().empty());
+}
+
 TEST_CASE(GamepadStateRoundTrip) {
   InputState input;
   GamepadState state;

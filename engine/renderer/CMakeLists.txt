@@ -1,5 +1,7 @@
 add_library(axion_renderer STATIC
   src/Renderer.cpp
+  src/Camera.cpp
+  src/MeshData.cpp
 )
 add_library(axion::renderer ALIAS axion_renderer)
 target_include_directories(axion_renderer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

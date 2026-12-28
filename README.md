@@ -4,12 +4,12 @@ An independent, reusable, mobile-first native 3D game engine in modern C++
 (20), targeting Android first. First consumer: *Oxide Horizon* (separate
 repository — no gameplay lives here).
 
-**Status: Milestone 1 — Android rendering prototype.** Modular engine
-foundation (core/math/input/assets/scene/renderer/platform) plus a
-GameActivity app that creates an OpenGL ES 3.0 context, clears with a
-configurable color, and draws a rotating triangle with correct
-surface/pause/resume handling and GPU teardown. See `ARCHITECTURE.md` for
-what exists, what does not, and `ROADMAP.md` for milestone gates.
+**Status: Milestone 1 complete; driving-slice S1 in progress.** Modular
+engine foundation (core/math/input/assets/scene/renderer/platform) plus a
+GameActivity app on OpenGL ES 3.0 — now rendering a procedural terrain
+test scene through the public renderer facade (camera + mesh submission,
+context-loss-safe GPU resources). See `ARCHITECTURE.md` for what exists,
+what does not, and `ROADMAP.md` for milestone gates.
 
 ## Build (native-first)
 
