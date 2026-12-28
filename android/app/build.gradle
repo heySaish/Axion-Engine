@@ -35,9 +35,16 @@ android {
         debug {
             // Debug APK is the CI artifact; signing uses the standard
             // auto-generated debug key. Do not commit keystores.
+            // Explicit: development builds stay debuggable (system warning
+            // "installed as debuggable" is expected for debug variants).
+            debuggable true
         }
         release {
             minifyEnabled false
+            // Explicit: release must never inherit debuggable from debug
+            // defaults/other configuration. Verified in the packaged
+            // manifest of assembleRelease output via aapt2 dump xmltree.
+            debuggable false
         }
     }
 

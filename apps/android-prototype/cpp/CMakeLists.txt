@@ -9,6 +9,12 @@ target_link_libraries(axion_prototype PRIVATE
   axion::platform
   axion::renderer
   axion::core
+  # Direct link is REQUIRED, not redundant: axion_game_activity is an
+  # OBJECT library, and its objects do NOT propagate through the STATIC
+  # axion_platform archive into this shared library's link line. Without
+  # this direct link GameActivity.cpp.o (the JNI entry point
+  # Java_..._initializeNativeCode) is silently absent from the .so.
+  axion_game_activity
 )
 
 # Native-first packaging contract: CMake places the .so at
@@ -18,4 +24,11 @@ target_link_libraries(axion_prototype PRIVATE
 if(ANDROID AND DEFINED ANDROID_ABI)
   set_target_properties(axion_prototype PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/package/${ANDROID_ABI}")
+
+  # 16 KB page-size compatibility (Android 15+ devices with 16 KB pages
+  # refuse to load .so files whose LOAD segments are only 4 KB aligned).
+  # NDK r28 defaults aarch64 to 16 KB pages; the explicit flag keeps the
+  # guarantee if the pinned NDK default ever changes. Verified post-link
+  # with readelf: every LOAD segment must show Align 0x4000.
+  target_link_options(axion_prototype PRIVATE "LINKER:-z,max-page-size=16384")
 endif()

@@ -24,7 +24,7 @@ repository, and Gradle never compiles C++ (no Prefab/externalNativeBuild).
 ## Build-time only (not redistributed in the APK beyond their outputs)
 
 - Android Gradle Plugin 8.5.2, Gradle 8.7 (wrapper), Android SDK
-  platform 34 / build-tools 34.0.0 / NDK 26.3.11579264 / CMake 3.22.1 —
+  platform 34 / build-tools 34.0.0 / NDK 28.2.13676358 / CMake 3.22.1 —
   see `docs/BUILDING.md` for the pinned table.
 - GitHub Actions: `actions/checkout`, `actions/setup-java`,
   `actions/upload-artifact`, `actions/cache` (CI only).

@@ -12,7 +12,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-NDK_VERSION="${AXION_NDK_VERSION:-26.3.11579264}"   # pinned; keep in sync with docs/BUILDING.md
+NDK_VERSION="${AXION_NDK_VERSION:-28.2.13676358}"   # pinned; keep in sync with docs/BUILDING.md
 ANDROID_ABI_VALUE="${ANDROID_ABI:-arm64-v8a}"       # M1 is arm64-v8a only
 ANDROID_PLATFORM_VALUE="${ANDROID_PLATFORM:-android-26}"
 BUILD_DIR="${AXION_ANDROID_BUILD_DIR:-build/android}"

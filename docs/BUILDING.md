@@ -29,7 +29,7 @@ Axion is **native-first**:
 | Android Gradle Plugin | 8.5.2 |
 | compileSdk / targetSdk / minSdk | 34 / 34 / 26 |
 | Build-tools | 34.0.0 |
-| NDK | 26.3.11579264 |
+| NDK | 28.2.13676358 (16 KB page-size default for aarch64; the prototype also passes `-Wl,-z,max-page-size=16384` explicitly) |
 | ABI | `arm64-v8a` only (M1 scope) |
 | GLM | 1.0.3 @ `8d1fd52e5ab5590e2c81768ace50c72bae28f2ed` |
 | GameActivity | 2.0.2 (AAR SHA-256 pinned in `cmake/AxionGameActivity.cmake`) |
@@ -40,7 +40,7 @@ Axion is **native-first**:
 | Variable | Meaning |
 |---|---|
 | `ANDROID_SDK_ROOT` (or `ANDROID_HOME`) | Android SDK location (preferred) |
-| `ANDROID_NDK_ROOT` / `ANDROID_NDK_HOME` | NDK location (else `$ANDROID_SDK_ROOT/ndk/26.3.11579264`) |
+| `ANDROID_NDK_ROOT` / `ANDROID_NDK_HOME` | NDK location (else `$ANDROID_SDK_ROOT/ndk/28.2.13676358`) |
 | `AXION_CMAKE` | Explicit CMake binary (else SDK CMake 3.22.1, else `cmake` on PATH) |
 | `ANDROID_ABI` | Must be `arm64-v8a` in M1 |
 | `AXION_NDK_VERSION`, `AXION_PLATFORM_API`, `AXION_BUILD_TOOLS`, `AXION_CMAKE_VERSION` | Override install-script pins (advanced) |
@@ -64,7 +64,7 @@ scripts/build_host.sh
 # 1. One-time: install pinned SDK/NDK into $ANDROID_SDK_ROOT (default ~/Android/Sdk)
 scripts/install_android_sdk.sh
 export ANDROID_SDK_ROOT="$HOME/Android/Sdk"          # adjust to your install
-export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/26.3.11579264"
+export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
 
 # 2. Native-first full build (CMake/NDK compile, then Gradle packaging)
 scripts/build_android.sh
@@ -98,7 +98,7 @@ java -version   # needs 17+
 
 export ANDROID_SDK_ROOT="$HOME/android-sdk"
 scripts/install_android_sdk.sh
-export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/26.3.11579264"
+export ANDROID_NDK_ROOT="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
 
 scripts/build_android.sh
 ls -lh android/app/build/outputs/apk/debug/app-debug.apk
@@ -135,6 +135,30 @@ Verify: app launches landscape, rotating triangle visible on the configured
 clear color, logcat shows EGL ES3 context + shader link + asset probe,
 rotate/resize keeps rendering, Home → relaunch resumes, touch-drag spins the
 triangle, no fatal GL/EGL errors after backgrounding.
+
+## Verifying native compatibility (JNI + 16 KB + debuggable)
+
+After any NDK/GameActivity/CMake change, verify the built artifacts — do not
+assume linker flags worked:
+
+```bash
+NDK_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+# JNI entry point exported (missing => UnsatisfiedLinkError at launch):
+"$NDK_BIN/llvm-nm" -D build/android/package/arm64-v8a/libaxion_prototype.so \
+  | grep Java_com_google_androidgamesdk_GameActivity_initializeNativeCode
+# 16 KB pages: every LOAD segment must show Align 0x4000:
+"$NDK_BIN/llvm-readelf" -lW build/android/package/arm64-v8a/libaxion_prototype.so | grep LOAD
+# debuggable: debug APK => android:debuggable ... 0xffffffff (true),
+# release APK => attribute absent (false; explicit debuggable false):
+"$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt" dump xmltree \
+  android/app/build/outputs/apk/debug/app-debug.apk AndroidManifest.xml | grep debuggable
+"$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt" dump xmltree \
+  android/app/build/outputs/apk/release/app-release-unsigned.apk AndroidManifest.xml | grep debuggable
+```
+
+GameActivity's native sources are linked as a CMake `OBJECT` library (not a
+static archive) precisely so the JNI entry point above cannot be dropped by
+archive extraction — see `cmake/AxionGameActivity.cmake`.
 
 ## Troubleshooting
 

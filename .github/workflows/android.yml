@@ -42,7 +42,7 @@ jobs:
         run: scripts/install_android_sdk.sh
 
       - name: Export NDK root
-        run: echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+        run: echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       # Native-first: CMake+NDK compile the .so first, Gradle only packages.
       - name: Build native library (CMake/NDK) then package debug APK (Gradle)

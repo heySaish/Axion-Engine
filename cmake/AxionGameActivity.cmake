@@ -49,7 +49,17 @@ foreach(_axion_ga_src IN ITEMS
   endif()
 endforeach()
 
-add_library(axion_game_activity STATIC
+# OBJECT library, deliberately NOT STATIC: GameActivity.cpp defines the
+# JNI entry point Java_com_google_androidgamesdk_GameActivity_initializeNativeCode
+# (called by name from Java via dlsym-style JNI lookup). No C++ object in
+# Axion references any symbol from GameActivity.cpp.o — the glue/events
+# objects only need GameActivityMotionEvent_destroy — so a STATIC archive
+# member would be dropped by archive extraction at link time, producing a
+# .so that loads fine but throws UnsatisfiedLinkError on the first native
+# call. An OBJECT library's files are linked directly into the consumer,
+# guaranteeing the JNI entry points (and the RegisterNatives table they
+# install for every other GameActivity native method) are present.
+add_library(axion_game_activity OBJECT
   "${_axion_ga_include}/game-activity/GameActivity.cpp"
   "${_axion_ga_include}/game-activity/GameActivityEvents.cpp"
   "${_axion_ga_include}/game-activity/native_app_glue/android_native_app_glue.c"
