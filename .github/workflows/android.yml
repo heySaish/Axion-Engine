@@ -4,15 +4,18 @@ on:
   push:
   pull_request:
 
-env:
-  # Runner-local path, injected at runtime. No SDK path is committed.
-  ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
-
 jobs:
   android-debug-apk:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      # Runner-local SDK path, injected at runtime ($RUNNER_TEMP is a shell
+      # env var). No SDK path is committed. NOTE: this cannot be a top-level
+      # `env: ${{ runner.temp }}` — the runner context is unavailable there
+      # and GitHub rejects the workflow at startup.
+      - name: Set Android SDK path
+        run: echo "ANDROID_SDK_ROOT=$RUNNER_TEMP/android-sdk" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -22,7 +25,7 @@ jobs:
       - name: Cache Android SDK (pinned packages)
         uses: actions/cache@v4
         with:
-          path: ${{ env.ANDROID_SDK_ROOT }}
+          path: ${{ runner.temp }}/android-sdk
           key: android-sdk-${{ hashFiles('scripts/install_android_sdk.sh') }}
 
       - name: Cache Gradle
