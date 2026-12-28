@@ -1,0 +1,2 @@
+Axion Engine M1 prototype asset probe.
+If you are reading this in logcat, AAssetManager + axion::assets works.

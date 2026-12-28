@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GameActivity extends AppCompatActivity, so the theme must descend
+         from Theme.AppCompat. NoActionBar: the game surface owns the screen. -->
+    <style name="AxionTheme" parent="Theme.AppCompat.NoActionBar" />
+</resources>

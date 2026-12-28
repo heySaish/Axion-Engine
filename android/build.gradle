@@ -1,0 +1,7 @@
+// Top-level build file. Versions are pinned here (AGP) and in
+// app/build.gradle (GameActivity) — see THIRD_PARTY.md and
+// docs/BUILDING.md for the full pin table. Never float.
+
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

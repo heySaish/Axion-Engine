@@ -1,0 +1,105 @@
+plugins {
+    id 'com.android.application'
+}
+
+// NATIVE-FIRST BUILD (enforced here):
+//   * CMake owns the C++ engine build. The NDK compiles native libraries
+//     via scripts/build_android_native.sh (standalone CMake configure
+//     with $NDK/build/cmake/android.toolchain.cmake).
+//   * This Gradle project ONLY packages the Android application: manifest,
+//     resources, Java/Kotlin classes (GameActivity), and the prebuilt
+//     libaxion_prototype.so produced by CMake.
+//   * Therefore: no externalNativeBuild, no Prefab, no NDK/CMake versions
+//     in this file. If you find yourself adding them, stop — fix
+//     CMakeLists.txt / scripts/ instead.
+
+android {
+    namespace 'com.axionengine.prototype'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.axionengine.prototype'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+
+        // M1 is arm64-v8a only (explicit scope limit, not an oversight).
+        // Must match ANDROID_ABI in scripts/build_android_native.sh.
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Debug APK is the CI artifact; signing uses the standard
+            // auto-generated debug key. Do not commit keystores.
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // CMake output contract (apps/android-prototype/cpp/CMakeLists.txt):
+            //   <repo>/build/android/package/arm64-v8a/libaxion_prototype.so
+            jniLibs.srcDirs = ['../../build/android/package']
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Classic extracted-.so loading that GameActivity samples use;
+            // keeps System.loadLibrary working from the debug APK.
+            useLegacyPackaging true
+        }
+    }
+}
+
+// Kotlin stdlib alignment: AppCompat 1.7.0 pulls kotlin-stdlib 1.8.22
+// (which absorbs the old jdk7/jdk8 artifacts) while older AndroidX
+// transitives pull jdk7/jdk8 1.6.21 containing duplicate classes. Force
+// all three to the pinned 1.8.22 line (jdk7/jdk8 are empty redirects there).
+configurations.all {
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22',
+              'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22',
+              'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+    }
+}
+
+dependencies {
+    // Packaging/Java side only. The native side of this exact AAR version
+    // is compiled by CMake (cmake/AxionGameActivity.cmake). Keep in sync.
+    implementation 'androidx.games:games-activity:2.0.2'
+    // games-activity:2.0.2's POM declares no dependencies, but GameActivity
+    // extends AppCompatActivity — declare AppCompat explicitly (pinned).
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}
+
+// Fail packaging loudly (instead of silently shipping an APK with no
+// native library) when the CMake build has not run yet.
+def nativeLib = file('../../build/android/package/arm64-v8a/libaxion_prototype.so')
+tasks.register('verifyAxionNativeLibrary') {
+    group = 'verification'
+    description = 'Checks that CMake/NDK built libaxion_prototype.so before packaging.'
+    doLast {
+        if (!nativeLib.exists()) {
+            throw new GradleException(
+                "Native library not found at ${nativeLib}.\n" +
+                "Gradle is packaging-only in Axion (CMake owns the C++ build).\n" +
+                "Build it first:  scripts/build_android.sh\n" +
+                "or native only:  scripts/build_android_native.sh")
+        }
+    }
+}
+tasks.named('preBuild') {
+    dependsOn tasks.named('verifyAxionNativeLibrary')
+}

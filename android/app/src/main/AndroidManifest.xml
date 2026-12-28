@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- OpenGL ES 3.0 is a hard requirement of the M1 renderer. -->
+    <uses-feature
+        android:glEsVersion="0x00030000"
+        android:required="true" />
+    <!-- Touch is used by the prototype but the engine must not claim every
+         device has one (gamepads/keyboards are first-class input too). -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:label="Axion Prototype"
+        android:theme="@style/AxionTheme">
+
+        <activity
+            android:name=".AxionActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape">
+
+            <!-- Must match the CMake SHARED target / loadLibrary name. -->
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="axion_prototype" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

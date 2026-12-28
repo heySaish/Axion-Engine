@@ -1,0 +1,50 @@
+name: android
+
+on:
+  push:
+  pull_request:
+
+env:
+  # Runner-local path, injected at runtime. No SDK path is committed.
+  ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
+
+jobs:
+  android-debug-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Android SDK (pinned packages)
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.ANDROID_SDK_ROOT }}
+          key: android-sdk-${{ hashFiles('scripts/install_android_sdk.sh') }}
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle
+          key: gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/app/build.gradle', 'android/build.gradle') }}
+
+      - name: Install pinned Android SDK/NDK
+        run: scripts/install_android_sdk.sh
+
+      - name: Export NDK root
+        run: echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+
+      # Native-first: CMake+NDK compile the .so first, Gradle only packages.
+      - name: Build native library (CMake/NDK) then package debug APK (Gradle)
+        run: scripts/build_android.sh
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: axion-prototype-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

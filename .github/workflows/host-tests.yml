@@ -1,0 +1,13 @@
+name: host-tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test (host, no Android SDK)
+        run: scripts/build_host.sh
